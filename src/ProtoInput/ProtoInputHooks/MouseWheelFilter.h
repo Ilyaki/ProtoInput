@@ -2,6 +2,8 @@
 #include <WinUser.h>
 #include "MessageFilterBase.h"
 #include "protoloader.h"
+#include "RawInput.h"
+#include "InputMsgTranslator.h"
 
 namespace Proto
 {
@@ -12,11 +14,16 @@ public:
 	static constexpr unsigned int protoInputSignature = 0x100;
 
 	
-	static bool Filter(unsigned int message, unsigned int* lparam, unsigned int* wparam, intptr_t hwnd)
+	static bool Filter(unsigned int* message, unsigned int* lparam, unsigned int* wparam, intptr_t hwnd)
 	{
 		if ((*wparam & protoInputSignature) != 0)
 		{
 			*wparam = (*wparam) & (~protoInputSignature);
+
+			if (InputMsgTranslator::ScalingEnabled)
+			{
+				*lparam = InputMsgTranslator::ProcessedLparam(*lparam, (HWND)hwnd, !RawInput::rawInputState.sendMouseDblClkMessages, InputMsgTranslator::ScalingEnabled);
+			}
 			return true;
 		}
 		

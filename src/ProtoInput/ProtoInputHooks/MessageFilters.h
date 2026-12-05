@@ -7,6 +7,7 @@
 #include "MouseWheelFilter.h"
 #include "MouseButtonFilter.h"
 #include "KeyboardButtonFilter.h"
+#include "PointerMessageTranslator.h"
 
 namespace Proto
 {
@@ -20,6 +21,6 @@ WindowActivateFilter, \
 WindowActivateAppFilter, \
 MouseWheelFilter, \
 MouseButtonFilter, \
-KeyboardButtonFilter
-
+KeyboardButtonFilter, \
+PointerMessageTranslator
 }

@@ -189,6 +189,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="AdjustWindowRectHook.h" />
     <ClInclude Include="BlockRawInputHook.h" />
     <ClInclude Include="Cleanup.h" />
     <ClInclude Include="ClipCursorHook.h" />
@@ -204,14 +205,18 @@
     <ClInclude Include="FontData.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="GetAsyncKeyStateHook.h" />
+    <ClInclude Include="GetCursorInfoHook.h" />
     <ClInclude Include="GetCursorPosHook.h" />
     <ClInclude Include="GetKeyboardStateHook.h" />
     <ClInclude Include="GetKeyStateHook.h" />
+    <ClInclude Include="GetRawInputBufferHook.h" />
     <ClInclude Include="GetRawInputDataHook.h" />
+    <ClInclude Include="GtoMnK_RawInput.h" />
     <ClInclude Include="Gui.h" />
     <ClInclude Include="Hook.h" />
     <ClInclude Include="HookManager.h" />
     <ClInclude Include="HwndSelector.h" />
+    <ClInclude Include="INISettings.h" />
     <ClInclude Include="InstallHooks.h" />
     <ClInclude Include="KeyboardButtonFilter.h" />
     <ClInclude Include="MessageFilterBase.h" />
@@ -222,19 +227,27 @@
     <ClInclude Include="MouseButtonFilter.h" />
     <ClInclude Include="MouseMoveFilter.h" />
     <ClInclude Include="MouseWheelFilter.h" />
+    <ClInclude Include="MoveWindowHook.h" />
     <ClInclude Include="OpenXinputWrapper.h" />
     <ClInclude Include="PipeCommunication.h" />
     <ClInclude Include="pipeinclude\pipeinclude.h" />
+    <ClInclude Include="PointerMessageTranslator.h" />
     <ClInclude Include="RawInput.h" />
     <ClInclude Include="RawInputFilter.h" />
     <ClInclude Include="RegisterRawInputHook.h" />
+    <ClInclude Include="RemoveBorderHook.h" />
     <ClInclude Include="RenameHandlesHook.h" />
+    <ClInclude Include="ScanThread.h" />
     <ClInclude Include="SetCursorPosHook.h" />
     <ClInclude Include="SetWindowPosHook.h" />
+    <ClInclude Include="SetWindowsHookHook.h" />
     <ClInclude Include="StateInfo.h" />
+    <ClInclude Include="TranslateXtoMKB.h" />
     <ClInclude Include="WindowActivateAppFilter.h" />
     <ClInclude Include="WindowActivateFilter.h" />
+    <ClInclude Include="WindowSetup.h" />
     <ClInclude Include="WindowStyleHook.h" />
+    <ClInclude Include="InputMsgTranslator.h" />
     <ClInclude Include="XinputHook.h" />
   </ItemGroup>
   <ItemGroup>
@@ -248,6 +261,7 @@
     <ClCompile Include="..\..\..\lib\imgui\imgui_draw.cpp" />
     <ClCompile Include="..\..\..\lib\imgui\imgui_tables.cpp" />
     <ClCompile Include="..\..\..\lib\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="AdjustWindowRectHook.cpp" />
     <ClCompile Include="BlockRawInputHook.cpp" />
     <ClCompile Include="Cleanup.cpp" />
     <ClCompile Include="ClipCursorHook.cpp" />
@@ -261,26 +275,37 @@
     <ClCompile Include="FocusHook.cpp" />
     <ClCompile Include="FocusMessageLoop.cpp" />
     <ClCompile Include="GetAsyncKeyStateHook.cpp" />
+    <ClCompile Include="GetCursorInfoHook.cpp" />
     <ClCompile Include="GetCursorPosHook.cpp" />
     <ClCompile Include="GetKeyboardStateHook.cpp" />
     <ClCompile Include="GetKeyStateHook.cpp" />
+    <ClCompile Include="GetRawInputBufferHook.cpp" />
     <ClCompile Include="GetRawInputDataHook.cpp" />
+    <ClCompile Include="GtoMnK_RawInput.cpp" />
     <ClCompile Include="Gui.cpp" />
     <ClCompile Include="GuiImpl.cpp" />
     <ClCompile Include="HookInstaller.cpp" />
     <ClCompile Include="HookManager.cpp" />
     <ClCompile Include="HwndSelector.cpp" />
+    <ClCompile Include="INISettings.cpp" />
     <ClCompile Include="MessageFilterHook.cpp" />
     <ClCompile Include="MessageList.cpp" />
+    <ClCompile Include="MoveWindowHook.cpp" />
     <ClCompile Include="OpenXinputWrapper.cpp" />
     <ClCompile Include="PipeCommunication.cpp" />
     <ClCompile Include="RawInput.cpp" />
     <ClCompile Include="RegisterRawInputHook.cpp" />
+    <ClCompile Include="RemoveBorderHook.cpp" />
     <ClCompile Include="RenameHandlesHook.cpp" />
+    <ClCompile Include="ScanThread.cpp" />
     <ClCompile Include="SetCursorPosHook.cpp" />
     <ClCompile Include="SetWindowPosHook.cpp" />
+    <ClCompile Include="SetWindowsHookHook.cpp" />
     <ClCompile Include="StateInfo.cpp" />
+    <ClCompile Include="TranslateXtoMKB.cpp" />
+    <ClCompile Include="WindowSetup.cpp" />
     <ClCompile Include="WindowStyleHook.cpp" />
+    <ClCompile Include="InputMsgTranslator.cpp" />
     <ClCompile Include="XinputHook.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

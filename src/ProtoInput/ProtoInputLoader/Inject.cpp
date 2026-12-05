@@ -46,6 +46,65 @@ bool Isx64(unsigned long pid)
 	
 	return !is32;
 }
+void AddSelectedInputHandleImpl(ProtoInstanceHandle instanceHandle, unsigned int handle, bool mouse)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageAddSelectedMouseOrKeyboard message //spelling okay?
+		{
+			mouse ? handle : -1,
+			mouse ? -1 : handle
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::AddSelectedMouseOrKeyboard, &message);
+	}
+}
+extern "C" __declspec(dllexport) void AddSelectedMouseHandle(ProtoInstanceHandle instanceHandle, unsigned int mouseHandle)
+{
+	AddSelectedInputHandleImpl(instanceHandle, mouseHandle, true);
+}
+
+extern "C" __declspec(dllexport) void AddSelectedKeyboardHandle(ProtoInstanceHandle instanceHandle, unsigned int keyboardHandle)
+{
+	AddSelectedInputHandleImpl(instanceHandle, keyboardHandle, false);
+}
+void SetTranslateXinputtoMKB(ProtoInstanceHandle instanceHandle, bool TranslateXinputtoMKB)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetTranslateXinputtoMKB message
+		{
+			TranslateXinputtoMKB
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetTranslateXinputtoMKB, &message);
+	}
+}
+void SetReregisterinput(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetReregisterinput message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetReregisterinput, &message);
+	}
+}
+
 
 extern "C" __declspec(dllexport) void StartFocusMessageLoop(ProtoInstanceHandle instanceHandle, int milliseconds,
 															bool wm_activate, bool wm_activateapp, bool wm_ncactivate, bool wm_setfocus, bool wm_mouseactivate)
@@ -104,6 +163,40 @@ void SetDrawFakeCursor(ProtoInstanceHandle instanceHandle, bool enable)
 	}
 }
 
+void SetDrawFakeCursorFix(ProtoInstanceHandle instanceHandle, bool enable)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetDrawFakeCursorFix message
+		{
+			enable
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetDrawFakeCursorFix, &message);
+	}
+} 
+
+void SetSetCursorPosHookMessages(ProtoInstanceHandle instanceHandle, bool enable)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetSetCursorPosHookMessages message
+		{
+			enable
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetSetCursorPosHookMessages, &message);
+	}
+} 
+
 extern "C" __declspec(dllexport) void SetExternalFreezeFakeInput(ProtoInstanceHandle instanceHandle, bool enableFreeze)
 {
 	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
@@ -121,33 +214,7 @@ extern "C" __declspec(dllexport) void SetExternalFreezeFakeInput(ProtoInstanceHa
 	}
 }
 
-void AddSelectedInputHandleImpl(ProtoInstanceHandle instanceHandle, unsigned int handle, bool mouse)
-{
-	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
-	{
-		auto& instance = find->second;
 
-		WaitClientConnect(instance);
-
-		ProtoPipe::PipeMesasgeAddSelectedMouseOrKeyboard message
-		{
-			mouse ? handle : -1,
-			mouse ? -1 : handle
-		};
-
-		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::AddSelectedMouseOrKeyboard, &message);
-	}
-}
-
-extern "C" __declspec(dllexport) void AddSelectedMouseHandle(ProtoInstanceHandle instanceHandle, unsigned int mouseHandle)
-{
-	AddSelectedInputHandleImpl(instanceHandle, mouseHandle, true);
-}
-
-extern "C" __declspec(dllexport) void AddSelectedKeyboardHandle(ProtoInstanceHandle instanceHandle, unsigned int keyboardHandle)
-{
-	AddSelectedInputHandleImpl(instanceHandle, keyboardHandle, false);
-}
 
 extern "C" __declspec(dllexport) void SetControllerIndex(ProtoInstanceHandle instanceHandle, unsigned int controllerIndex, unsigned int controllerIndex2, unsigned int controllerIndex3, unsigned int controllerIndex4)
 {
@@ -204,6 +271,22 @@ void SetUseOpenXinput(ProtoInstanceHandle instanceHandle, bool useOpenXinput)
 	}
 }
 
+void SetTranslateMKBtoXinput(ProtoInstanceHandle instanceHandle, bool TranslateMKBtoXinput)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetTranslateMKBtoXinput message
+		{
+			TranslateMKBtoXinput
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::TranslateMKBtoXinput, &message);
+	}
+}
 extern "C" __declspec(dllexport) void SetupState(ProtoInstanceHandle instanceHandle, int instanceIndex)
 {
 	if (instanceIndex < 1)
@@ -262,7 +345,7 @@ extern "C" __declspec(dllexport) void AddNamedPipeToRename(ProtoInstanceHandle i
 	AddHandleToRenameImpl(instanceHandle, name, true);
 }
 
-extern "C" __declspec(dllexport) void SetupMessagesToSend(ProtoInstanceHandle instanceHandle, bool sendMouseWheelMessages, bool sendMouseButtonMessages, bool sendMouseMoveMessages, bool sendKeyboardPressMessages)
+extern "C" __declspec(dllexport) void SetupMessagesToSend(ProtoInstanceHandle instanceHandle, bool sendMouseWheelMessages, bool sendMouseButtonMessages, bool sendMouseMoveMessages, bool sendKeyboardPressMessages, bool sendMouseDblClkMessages)
 {
 	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
 	{
@@ -275,7 +358,8 @@ extern "C" __declspec(dllexport) void SetupMessagesToSend(ProtoInstanceHandle in
 			sendMouseWheelMessages,
 			sendMouseButtonMessages,
 			sendMouseMoveMessages,
-			sendKeyboardPressMessages
+			sendKeyboardPressMessages,
+			sendMouseDblClkMessages
 		};
 
 		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetupMessagesToSend, &message);
@@ -377,6 +461,40 @@ void SetSetWindowPosSettings(ProtoInstanceHandle instanceHandle, int posx, int p
 	}
 }
 
+void SetSetWindowPosDontResize(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetSetWindowPosDontResize message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetSetWindowPosDontResize, &message);
+	}
+}
+
+void SetSetWindowPosDontReposition(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetSetWindowPosDontReposition message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetSetWindowPosDontReposition, &message);
+	}
+}
+
 void SetCreateSingleHIDName(ProtoInstanceHandle instanceHandle, const wchar_t* name)
 {
 	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
@@ -475,6 +593,39 @@ void SetRawInputBypass(ProtoInstanceHandle instanceHandle, bool enabled)
 	}
 }
 
+void SetPointerInMouse(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetPointerInMouse message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetPointerInMouse, &message);
+	}
+}
+
+void SetSendMessagesToSubWindows(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetSendMessagesToSubWindows message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetSendMessagesToSubWindows, &message);
+	}
+}
+
 void SetShowCursorWhenImageUpdated(ProtoInstanceHandle instanceHandle, bool enabled)
 {
 	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
@@ -489,5 +640,243 @@ void SetShowCursorWhenImageUpdated(ProtoInstanceHandle instanceHandle, bool enab
 		};
 
 		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetShowCursorWhenImageUpdated, &message);
+	}
+}
+
+void SetPutMouseInsideWindow(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessagePutMouseInsideWindow message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetPutMouseInsideWindow, &message);
+	}
+}
+
+void SetDefaultTopLeftMouseBounds(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageDefaultTopLeftMouseBounds message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetDefaultTopLeftMouseBounds, &message);
+	}
+}
+
+void SetDefaultBottomRightMouseBounds(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageDefaultBottomRightMouseBounds message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetDefaultBottomRightMouseBounds, &message);
+	}
+}
+
+void SetMoveWindowSettings(ProtoInstanceHandle instanceHandle, int posx, int posy, int width, int height)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetMoveWindowSettings message
+		{
+			posx, posy, width, height
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetMoveWindowSettings, &message);
+	}
+}
+
+void SetMoveWindowDontResize(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetMoveWindowDontResize message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetMoveWindowDontResize, &message);
+	}
+}
+
+void SetMoveWindowDontReposition(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetMoveWindowDontReposition message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetMoveWindowDontReposition, &message);
+	}
+}
+
+void SetAdjustWindowRectSettings(ProtoInstanceHandle instanceHandle, int posx, int posy, int width, int height)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetAdjustWindowRectSettings message
+		{
+			posx, posy, width, height
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetAdjustWindowRectSettings, &message);
+	}
+}
+
+void SetDontWaitWindowBorder(ProtoInstanceHandle instanceHandle, bool enabled)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetDontWaitWindowBorder message
+		{
+			enabled
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetDontWaitWindowBorder, &message);
+	}
+}
+void SetWindowSetup(ProtoInstanceHandle instanceHandle, bool border, bool position)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetWindowSetup message
+		{
+			border,
+			position
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetWindowSetup, &message);
+	}
+}
+void SetManualScaling(ProtoInstanceHandle instanceHandle, int oldX, int oldY, int newX, int newY)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetManualScaling message
+		{
+			oldX, 
+			oldY,
+			newX,
+			newY
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetManualScaling, &message);
+	}
+}
+void SetXinputtoMKBkeys(ProtoInstanceHandle instanceHandle, int XinputtoMKBAkey, int XinputtoMKBBkey, int XinputtoMKBXkey, int XinputtoMKBYkey, int XinputtoMKBRSkey, int XinputtoMKBLSkey, int XinputtoMKBrightkey, int XinputtoMKBleftkey, int XinputtoMKBupkey, int XinputtoMKBdownkey, int XinputtoMKBstickR, int XinputtoMKBstickL, int XinputtoMKBstickright, int XinputtoMKBstickleft, int XinputtoMKBstickup, int XinputtoMKBstickdown, int XinputtoMKBoption, int XinputtoMKBstart, int XinputtoMKBsens, int XinputtoMKBsensmult, int XinputtoMKBDeadzone)
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetXinputtoMKBkeys message
+		{
+			XinputtoMKBAkey,
+			XinputtoMKBBkey,
+			XinputtoMKBXkey,
+			XinputtoMKBYkey,
+			XinputtoMKBRSkey,
+			XinputtoMKBLSkey,
+			XinputtoMKBrightkey,
+			XinputtoMKBleftkey,
+			XinputtoMKBupkey,
+			XinputtoMKBdownkey,
+			XinputtoMKBstickR,
+			XinputtoMKBstickL,
+			XinputtoMKBstickright,
+			XinputtoMKBstickleft,
+			XinputtoMKBstickup,
+			XinputtoMKBstickdown,
+			XinputtoMKBoption,
+			XinputtoMKBstart,
+			XinputtoMKBsens,
+			XinputtoMKBsensmult,
+			XinputtoMKBDeadzone
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetXinputtoMKBkeys, &message);
+	}
+}
+void SetXinputtoMKBCFG(ProtoInstanceHandle instanceHandle, bool stickinvert, bool scanoption, bool shoulderswap, bool astatic, bool aclick, bool amove, bool bstatic, bool bclick, bool bmove, bool xstatic, bool xclick, bool xmove, bool ystatic, bool yclick, bool ymove )
+{
+	if (const auto find = Proto::instances.find(instanceHandle); find != Proto::instances.end())
+	{
+		auto& instance = find->second;
+
+		WaitClientConnect(instance);
+
+		ProtoPipe::PipeMessageSetXinputtoMKBCFG message
+		{
+			stickinvert,
+			scanoption,
+			shoulderswap,
+			astatic,
+			aclick,
+			amove,
+			bstatic,
+			bclick,
+			bmove,
+			xstatic,
+			xclick,
+			xmove,
+			ystatic,
+			yclick,
+			ymove
+		};
+
+		ProtoSendPipeMessage(instance.pipeHandle, ProtoPipe::PipeMessageType::SetXinputtoMKBCFG, &message);
 	}
 }

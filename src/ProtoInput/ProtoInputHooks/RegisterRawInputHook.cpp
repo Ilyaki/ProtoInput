@@ -5,13 +5,15 @@
 #include <bitset>
 #include "RawInput.h"
 #include <imgui.h>
-#include "HwndSelector.h"
+#include "HwndSelector.h" 
 
 namespace Proto
 {
 
 bool RegisterRawInputHook::logCallsToRegisterRawInput = false;
 RegisterRawInputHook* registerRawInputHookPtr = nullptr;
+bool RegisterRawInputHook::Reregisterinput;
+bool refreshed = false;
 
 BOOL WINAPI Hook_RegisterRawInputDevices(PCRAWINPUTDEVICE pRawInputDevices, UINT uiNumDevices, UINT cbSize)
 {
@@ -119,7 +121,10 @@ void RegisterRawInputHook::FindAlreadySubscribedWindows()
 		}
 
 		if (targetHWND == nullptr)
+		{ 
 			printf("Couldn't find a hwnd subscribed to raw input\n");
+			//assuming main window
+		}
 		else
 		{
 			printf("Found raw input hwnd: 0x%X\n", targetHWND);
@@ -137,12 +142,15 @@ void RegisterRawInputHook::AddWindowToForward(HWND hwnd, std::bitset<9> usages)
 
 	RawInput::AddWindowToForward(hwnd);
 }
-
+int telleverk = 0;
 void RegisterRawInputHook::ShowGuiStatus()
-{
+{	//todo
+	//GetWindowTextA was very slow. better make sure its only done once.
 	ImGui::Checkbox("Forward raw input", &RawInput::forwardRawInput);
 	ImGui::Checkbox("Log calls to registering raw input", &logCallsToRegisterRawInput);
-		
+
+	ImGui::Checkbox("ReRegister Input", &RegisterRawInputHook::Reregisterinput);
+
 	ImGui::Checkbox("Raw input bypass", &RawInput::rawInputBypass);
 	if (ImGui::IsItemHovered())
 	{
@@ -152,26 +160,127 @@ void RegisterRawInputHook::ShowGuiStatus()
 		ImGui::PopTextWrapPos();
 		ImGui::EndTooltip();
 	}
+	ImGui::Separator();
+	bool gotawindow = false;
+	for (const auto& hwnd : RawInput::forwardingWindows)
+	{
+		//char windowTitleBuffer[60]; //GetWindowTextA was so slow
+		//GetWindowTextA((HWND)HwndSelector::GetSelectedHwnd(), windowTitleBuffer, sizeof(windowTitleBuffer));
+		ImGui::Text("Raw input to window: %X", hwnd);
+		gotawindow = true;
+	}
+	if (gotawindow == false)
+		ImGui::Text("No rawinput forwarded. ");
+
+	static char windowTitleBuffer[60];
+	telleverk++;
+	if (telleverk > 100)
+	{ 
+		telleverk = 0;
+		GetWindowTextA((HWND)HwndSelector::GetSelectedHwnd(), windowTitleBuffer, sizeof(windowTitleBuffer));
+	}
+	ImGui::Separator();
+	ImGui::Text("Main window is: %X %s", HwndSelector::GetSelectedHwnd(), windowTitleBuffer);
+	ImGui::Separator();
+	if (ImGui::Button("Force Main Window to forward list"))
+	{
+		RawInput::AddWindowToForward((HWND)HwndSelector::GetSelectedHwnd());
+	}
+
+	if (refreshed)
+	{
+		ImGui::TextUnformatted("Windows in process:");
+
+		static int pendingIndex = -1;
+
+		// Label for the combo
+		char currentLabel[64];
+		if (pendingIndex >= 0 && pendingIndex < HwndSelector::allwindows.size())
+			sprintf_s(currentLabel, "%08X", (unsigned int)(uintptr_t)HwndSelector::allwindows[pendingIndex]);
+		else
+			strcpy_s(currentLabel, "Select a window");
+
+		// Dropdown
+		if (ImGui::BeginCombo("##WindowSelector", currentLabel))
+		{
+			for (int i = 0; i < HwndSelector::allwindows.size(); i++)
+			{
+				HWND hwnd = HwndSelector::allwindows[i];
+
+				char itemLabel[64];
+				sprintf_s(itemLabel, "%08X", (unsigned int)(uintptr_t)hwnd);
+
+				bool isSelected = (pendingIndex == i);
+
+				if (ImGui::Selectable(itemLabel, isSelected))
+					pendingIndex = i;
+
+				if (isSelected)
+					ImGui::SetItemDefaultFocus();
+			}
+
+			ImGui::EndCombo();
+		}
+		if (ImGui::Button("Set window as main window"))
+		{
+			if (pendingIndex >= 0)
+			{
+				HWND hwnd = HwndSelector::allwindows[pendingIndex];
+				HwndSelector::RemoteHwndEnabled = true;
+				HwndSelector::SetSelectedHwnd((intptr_t)hwnd);
+			}
+		}
+	}
+	if (ImGui::Button("Refresh Window list"))
+	{
+		refreshed = true;
+		HwndSelector::GetAllProcessWindows();
+	}
+
+}
+
+void RegisterRawInputHook::ReregisterRawInput()
+{
+	RAWINPUTDEVICE devs[2];
+
+	// Mouse
+	devs[0].usUsagePage = 0x01;   // HID_USAGE_PAGE_GENERIC
+	devs[0].usUsage = 0x02;   // HID_USAGE_GENERIC_MOUSE
+	devs[0].dwFlags = RIDEV_INPUTSINK;
+	devs[0].hwndTarget = NULL;
+
+	// Keyboard
+	devs[1].usUsagePage = 0x01;   // HID_USAGE_PAGE_GENERIC
+	devs[1].usUsage = 0x06;   // HID_USAGE_GENERIC_KEYBOARD
+	devs[1].dwFlags = RIDEV_INPUTSINK;
+	devs[1].hwndTarget = NULL;
+
+	if (!Hook_RegisterRawInputDevices(devs, 2, sizeof(RAWINPUTDEVICE)))
+	{
+		MessageBoxA(NULL, "Failed to Reregister raw input", "Error", MB_OK | MB_ICONERROR);
+	}
 }
 
 void RegisterRawInputHook::InstallImpl()
 {
-	if (!installedAtLeastOnce)
-	{
-		installedAtLeastOnce = true;
-		std::bitset<9> usages{};
-		// usages[HID_USAGE_GENERIC_MOUSE] = true;
-		// usages[HID_USAGE_GENERIC_KEYBOARD] = true;
-		RawInput::SetUsageBitField(usages);
-	}
+	std::bitset<9> usages{};
+		if (!installedAtLeastOnce)
+		{
+			installedAtLeastOnce = true;
+			RawInput::SetUsageBitField(usages);
+		}
+
 
 	auto [status, _hookInfo] = InstallNamedHook(L"user32", "RegisterRawInputDevices", Hook_RegisterRawInputDevices);
 	this->hookInfo = _hookInfo;
 		
 	FindAlreadySubscribedWindows();
-
 	RawInput::UnregisterGameFromRawInput();
 	RawInput::RegisterProtoForRawInput();
+	if (RegisterRawInputHook::Reregisterinput)
+	{
+		RegisterRawInputHook::ReregisterRawInput();
+	}
 }
 
 void RegisterRawInputHook::UninstallImpl()

@@ -14,24 +14,17 @@
 #include "PipeCommunication.h"
 #include "HwndSelector.h"
 #include "FocusMessageLoop.h"
-#include "Gui.h"
 #include "FakeCursor.h"
+#include "INISettings.h"
+#include "TranslateXtoMKB.h"
+#include "ScanThread.h"
 
-HMODULE dll_hModule;
-
-DWORD WINAPI GuiThread(LPVOID lpParameter)
-{
-    std::cout << "Starting gui thread\n";
-
-	Proto::AddThreadToACL(GetCurrentThreadId());
-
-    Proto::ShowGuiImpl();
-
-    return 0;
-}
+HMODULE Proto::hmodule;
 
 DWORD WINAPI StartThread(LPVOID lpParameter)
 {
+    
+    // Useful to add a pause if we need to attach a debugger //pause with MessageBoxA(NULL, "pause here", "oh, okay then, i will just wait here until messagebox close", MB_OK);
     AllocConsole();
     FILE* f = new FILE();
     freopen_s(&f, "CONOUT$", "w", stdout);
@@ -42,34 +35,26 @@ DWORD WINAPI StartThread(LPVOID lpParameter)
 
     std::cout << "Hooks DLL loaded\n";
 
-	// Useful to add a pause if we need to attach a debugger
-    // MessageBoxW(NULL, L"Press OK to start", L"", MB_OK);
-    	
+    // LoadConfig is an alternative way of setting the configuration values instead of using the pipe communication.
+    Proto::LoadConfig();
+
     Proto::HwndSelector::UpdateMainHwnd();
 
-    Proto::FocusMessageLoop::SetupThread();
+    Proto::FocusMessageLoop::SetupThread(); //setfocus message spamming loop
 
-    Proto::FakeCursor::Initialise();
+    InitializeCriticalSection(&ScreenshotInput::ScanThread::critical);//must be placed before InitialiseRawInput and before FakeCursor::Initialise
+
+    Proto::FakeCursor::Initialise(Proto::hmodule); //create cursor drawing window. could be possible to create it later on first drawcursor enable
+
+    Proto::RawInput::InitialiseRawInput(); //create raw input listening window
+
+    Proto::AddThreadToACL(GetCurrentThreadId()); //dont hook this thread
+
+    Proto::StartPipeCommunication();  //hooks starting in here
 	
-    Proto::AddThreadToACL(GetCurrentThreadId());
-	
-    HANDLE hGuiThread = CreateThread(nullptr, 0,
-                                  (LPTHREAD_START_ROUTINE)GuiThread, dll_hModule, CREATE_SUSPENDED, &Proto::GuiThreadID);
-  
-    Proto::RawInput::InitialiseRawInput();
-    	
-    Proto::StartPipeCommunication();
-
-    ResumeThread(hGuiThread);
-
-    if (hGuiThread != nullptr)
-        CloseHandle(hGuiThread);
-		
-    std::cout << "Reached end of startup thread\n";
-    	
     return 0;
 }
-
+ 
 // EasyHook entry point
 extern "C" __declspec(dllexport) void __stdcall NativeInjectionEntryPoint(REMOTE_ENTRY_INFO * inRemoteInfo)
 {
@@ -94,7 +79,7 @@ BOOL APIENTRY DllMain( HMODULE hModule,
     {
     case DLL_PROCESS_ATTACH:
     {
-        dll_hModule = hModule;
+        Proto::hmodule = hModule;
     		
          HANDLE hThread = CreateThread(nullptr, 0,
                                       (LPTHREAD_START_ROUTINE)StartThread, hModule, 0, 0);

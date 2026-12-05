@@ -11,9 +11,8 @@
 #include "RawInput.h"
 #include "protoloader.h"
 #include "Profiles.h"
-#include "RawInput.h"
 #include "MessageList.h"
-
+#include <strsafe.h>
 namespace ProtoHost
 {
 
@@ -52,6 +51,52 @@ StartupInjectionType selectedStartupInjectionType = StartupInjectionType::EASYHO
 std::vector<ProtoInstanceHandle> trackedInstanceHandles{};
 
 static bool isInputCurrentlyLocked = false;
+
+//TranslateXtoMKB
+float Sensitivitymultiplier = 3.5f;
+float Sensitivity = 15.0f;
+
+bool IsHookEnabled(const Profile& profile, unsigned int id)
+{
+    for (auto& h : profile.hooks)
+        if (h.id == id)
+            return h.enabled;
+    return false;
+}
+
+std::string VkToKeyName(int vk)
+{
+    
+    UINT scan = MapVirtualKey(vk, MAPVK_VK_TO_VSC);
+    UINT flags = scan << 16;
+
+    // Add extended-key flag when needed
+    switch (vk)
+    {
+    case VK_LEFT:
+    case VK_RIGHT:
+    case VK_UP:
+    case VK_DOWN:
+    case VK_INSERT:
+    case VK_DELETE:
+    case VK_HOME:
+    case VK_END:
+    case VK_PRIOR: // Page Up
+    case VK_NEXT:  // Page Down
+    case VK_RCONTROL:
+    case VK_RMENU: // Right Alt
+    case VK_DIVIDE:
+    case VK_NUMLOCK:
+        flags |= (1 << 24);
+        break;
+    }
+
+    char name[64] = { 0 };
+    GetKeyNameTextA(flags, name, sizeof(name));
+    return std::string(name);
+}
+
+
 void OnInputLockChange(bool locked)
 {
     isInputCurrentlyLocked = locked;
@@ -134,9 +179,23 @@ bool Launch()
             return false;
         };
 
+        if (instance.mouseHandle != -1)
+            AddSelectedMouseHandle(instanceHandle, instance.mouseHandle);
+
+        if (instance.keyboardHandle != -1)
+            AddSelectedKeyboardHandle(instanceHandle, instance.keyboardHandle);
+
+        SetTranslateXinputtoMKB(instanceHandle, currentProfile.TranslateXinputtoMKB);
+
+        SetReregisterinput(instanceHandle, currentProfile.Reregisterinput);
+        SetPointerInMouse(instanceHandle, currentProfile.PointerInMouse);
+        SetSendMessagesToSubWindows(instanceHandle, currentProfile.SendMessagesToSubWindows);
         if (hookEnabled(RegisterRawInputHookID))        InstallHook(instanceHandle, RegisterRawInputHookID);
         if (hookEnabled(GetRawInputDataHookID))         InstallHook(instanceHandle, GetRawInputDataHookID);
         if (hookEnabled(MessageFilterHookID))           InstallHook(instanceHandle, MessageFilterHookID);
+
+		SetPutMouseInsideWindow(instanceHandle, currentProfile.putMouseInsideWindow);
+
         if (hookEnabled(GetCursorPosHookID))            InstallHook(instanceHandle, GetCursorPosHookID);
         if (hookEnabled(SetCursorPosHookID))            InstallHook(instanceHandle, SetCursorPosHookID);
         if (hookEnabled(GetKeyStateHookID))             InstallHook(instanceHandle, GetKeyStateHookID);
@@ -155,11 +214,18 @@ bool Launch()
         if (hookEnabled(BlockRawInputHookID))           InstallHook(instanceHandle, BlockRawInputHookID);
     	
         SetUseOpenXinput(instanceHandle, currentProfile.useOpenXinput);
+        SetTranslateMKBtoXinput(instanceHandle, currentProfile.TranslateMKBtoXinput);
+
         SetUseDinputRedirection(instanceHandle, currentProfile.dinputToXinputRedirection);
         if (hookEnabled(XinputHookID))                  InstallHook(instanceHandle, XinputHookID);
         
         if (hookEnabled(DinputOrderHookID))             InstallHook(instanceHandle, DinputOrderHookID);
+        if (hookEnabled(GetCursorInfoHookID))             InstallHook(instanceHandle, GetCursorInfoHookID);
     	
+        if (hookEnabled(SetWindowsHookHookID))             InstallHook(instanceHandle, SetWindowsHookHookID);
+
+        if (hookEnabled(GetRawInputBufferHookID))             InstallHook(instanceHandle, GetRawInputBufferHookID);
+
         if (filterEnabled(RawInputFilterID))            EnableMessageFilter(instanceHandle, RawInputFilterID);
         if (filterEnabled(MouseMoveFilterID))           EnableMessageFilter(instanceHandle, MouseMoveFilterID);
         if (filterEnabled(MouseActivateFilterID))       EnableMessageFilter(instanceHandle, MouseActivateFilterID);
@@ -168,6 +234,7 @@ bool Launch()
         if (filterEnabled(MouseWheelFilterID))          EnableMessageFilter(instanceHandle, MouseWheelFilterID);
         if (filterEnabled(MouseButtonFilterID))         EnableMessageFilter(instanceHandle, MouseButtonFilterID);
         if (filterEnabled(KeyboardButtonFilterID))      EnableMessageFilter(instanceHandle, KeyboardButtonFilterID);
+        if (filterEnabled(PointerMessageTranslatorID))      EnableMessageFilter(instanceHandle, PointerMessageTranslatorID);
 
 
         for (const auto msg : currentProfile.blockedMessages)
@@ -179,11 +246,12 @@ bool Launch()
                             currentProfile.sendMouseWheelMessages,
                             currentProfile.sendMouseButtonMessages,
                             currentProfile.sendMouseMovementMessages,
-                            currentProfile.sendKeyboardButtonMessages);
+                            currentProfile.sendKeyboardButtonMessages,
+                            currentProfile.sendMouseDblClkMessages);
 
         if (currentProfile.focusMessageLoop)
             StartFocusMessageLoop(instanceHandle,
-                                  5,
+                                  currentProfile.focuslooptimer,
                                   currentProfile.focusLoopSendWM_ACTIVATE,
                                   currentProfile.focusLoopSendWM_ACTIVATEAPP,
                                   currentProfile.focusLoopSendWM_NCACTIVATE,
@@ -191,6 +259,10 @@ bool Launch()
                                   currentProfile.focusLoopSendWM_MOUSEACTIVATE);
 
         SetDrawFakeCursor(instanceHandle, currentProfile.drawFakeMouseCursor);
+
+        SetDrawFakeCursorFix(instanceHandle, currentProfile.drawFakeCursorFix);
+
+        SetSetCursorPosHookMessages(instanceHandle, currentProfile.SetCursorPosHookMessages);
     	
         AllowFakeCursorOutOfBounds(instanceHandle, currentProfile.allowMouseOutOfBounds, currentProfile.extendMouseBounds);
 
@@ -202,16 +274,17 @@ bool Launch()
         for (const auto& renameNamedPipeHandle : currentProfile.renameNamedPipeHandles)
             AddNamedPipeToRename(instanceHandle, utf8_decode(renameNamedPipeHandle).c_str());
 
-        if (instance.mouseHandle != -1)
-            AddSelectedMouseHandle(instanceHandle, instance.mouseHandle);
 
-        if (instance.keyboardHandle != -1)
-            AddSelectedKeyboardHandle(instanceHandle, instance.keyboardHandle);
-
-        SetControllerIndex(instanceHandle, instance.controllerIndex);
+        SetControllerIndex(instanceHandle, instance.controllerIndex, instance.controllerIndex2, instance.controllerIndex3, instance.controllerIndex4);
 
         SetExternalFreezeFakeInput(instanceHandle, !isInputCurrentlyLocked && freezeGameInputWhileInputNotLocked);
 
+        //Xinput translate settings
+        SetXinputtoMKBkeys(instanceHandle, currentProfile.XinputtoMKBAkey, currentProfile.XinputtoMKBBkey, currentProfile.XinputtoMKBXkey, currentProfile.XinputtoMKBYkey, currentProfile.XinputtoMKBRSkey, currentProfile.XinputtoMKBLSkey, currentProfile.XinputtoMKBrightkey, currentProfile.XinputtoMKBleftkey, currentProfile.XinputtoMKBupkey, currentProfile.XinputtoMKBdownkey,
+            currentProfile.XinputtoMKBstickR, currentProfile.XinputtoMKBstickL, currentProfile.XinputtoMKBstickright, currentProfile.XinputtoMKBstickleft, currentProfile.XinputtoMKBstickup, currentProfile.XinputtoMKBstickdown,
+            currentProfile.XinputtoMKBoption, currentProfile.XinputtoMKBstart, currentProfile.XinputtoMKBsens, currentProfile.XinputtoMKBsensmult, currentProfile.XinputtoMKBDeadzone);
+        SetXinputtoMKBCFG(instanceHandle, currentProfile.XinputtoMKBstickinvert, currentProfile.ScanOption, currentProfile.Shoulderswappoints, currentProfile.XAstatic, currentProfile.XAclick, currentProfile.XAmove, currentProfile.XBstatic, currentProfile.XBclick, currentProfile.XBmove, currentProfile.XXstatic, currentProfile.XXclick, currentProfile.XXmove, currentProfile.XYstatic, currentProfile.XYclick, currentProfile.XYmove);
+       
         if (!instance.runtime)
             WakeUpProcess(instanceHandle);
 
@@ -279,6 +352,15 @@ void SelectFirstIndex()
             break;
         }
     }
+}
+
+std::string WideToUtf8(const wchar_t* w)
+{
+    if (!w || !*w) return {};
+    int size = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+    std::string s(size, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, s.data(), size, nullptr, nullptr);
+    return s;
 }
 
 void InstancesWindow()
@@ -416,57 +498,85 @@ void InstancesWindow()
         static HWND foregroundWindow = nullptr;
         static wchar_t windowNameBuffer[260];
         static std::wstring processName;
-
-        if (const auto h = GetForegroundWindow(); h != nullptr && h != protoHostHwnd && h != rawInputHwnd)
+		static HWND oldone = nullptr;
+        static wchar_t tempBuff[260];
+		static bool changed = false;
+        if (const auto h = GetForegroundWindow();
+            h != nullptr && h != protoHostHwnd && h != rawInputHwnd)
         {
-            wchar_t tempBuff[260];
-            GetWindowTextW(h, tempBuff, sizeof(tempBuff) / sizeof(wchar_t));
-
-
-            if (wcsstr(tempBuff, L"Cortana") == nullptr &&
-                wcsstr(tempBuff, L"Task Switching") == nullptr &&
-                wcsstr(tempBuff, L"Program Manager") == nullptr)
+            if (h != oldone)
             {
+                int len = GetWindowTextW(h, tempBuff, _countof(tempBuff));
 
-                DWORD tmpPid;
-                GetWindowThreadProcessId(h, &tmpPid);
-
-                const auto ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, tmpPid);
-
-                wchar_t processNameBuffer[260];
-                DWORD buffSize = sizeof(processNameBuffer) / sizeof(wchar_t);
-                QueryFullProcessImageNameW(ph, 0, processNameBuffer, &buffSize);
-
-                auto tmpProcessName = std::filesystem::path(processNameBuffer).filename().wstring();
-
-                if (tmpProcessName.find(L"explorer.exe") == std::string::npos &&
-                    tmpProcessName.find(L"SearchApp.exe") == std::string::npos)
+                if (len <= 0)
                 {
-                    processName = std::move(tmpProcessName);
-                    wcscpy(&windowNameBuffer[0], &tempBuff[0]);
-
-                    foregroundWindow = h;
-                    focusedPid = tmpPid;
-
-                    hasAlreadyAddedFocusedPid = false;
-                    for (const auto& instance : instances)
-                    {
-                        if (instance.runtime && instance.pid == focusedPid)
-                        {
-                            hasAlreadyAddedFocusedPid = true;
-                            break;
-                        }
-                    }
+                    tempBuff[0] = L'\0';
+                }
+                else
+                {
+                    tempBuff[_countof(tempBuff) - 1] = L'\0';
                 }
 
-                CloseHandle(ph);
+                oldone = h;
+                changed = true;
+            
+
+                if (wcsstr(tempBuff, L"Cortana") == nullptr &&
+                    wcsstr(tempBuff, L"Task Switching") == nullptr &&
+                    wcsstr(tempBuff, L"Program Manager") == nullptr)
+                {
+
+                    DWORD tmpPid;
+                    GetWindowThreadProcessId(h, &tmpPid);
+
+                    const auto ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, tmpPid);
+
+                    wchar_t processNameBuffer[260];
+                    DWORD buffSize = sizeof(processNameBuffer) / sizeof(wchar_t);
+                    QueryFullProcessImageNameW(ph, 0, processNameBuffer, &buffSize);
+
+                    auto tmpProcessName = std::filesystem::path(processNameBuffer).filename().wstring();
+
+                    if (tmpProcessName.find(L"explorer.exe") == std::string::npos &&
+                        tmpProcessName.find(L"SearchApp.exe") == std::string::npos)
+                    {
+                        processName = std::move(tmpProcessName);
+                        StringCchCopyW(windowNameBuffer, _countof(windowNameBuffer), tempBuff);
+
+                        foregroundWindow = h;
+                        focusedPid = tmpPid;
+
+                        hasAlreadyAddedFocusedPid = false;
+                        for (const auto& instance : instances)
+                        {
+                            if (instance.runtime && instance.pid == focusedPid)
+                            {
+                                hasAlreadyAddedFocusedPid = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    CloseHandle(ph);
+                }
             }
         }
 
         if (focusedPid != -1)
         {
-            if (wcslen(windowNameBuffer) != 0)
-                ImGui::TextWrapped(R"(Focused process: "%ws" (PID %d, Window "%ws"))", processName.c_str(), focusedPid, &windowNameBuffer[0]);
+			static std::string processNameUtf8{};
+            static std::string windowNameUtf8{};
+            if (changed == true)
+            {
+                processNameUtf8 = WideToUtf8(processName.c_str());
+                windowNameUtf8 = WideToUtf8(windowNameBuffer);
+                changed = false;
+            }
+            if (!windowNameUtf8.empty())
+            {
+                ImGui::TextWrapped("Focused process: \"%s\" (PID %d, Window \"%s\")",
+                    processNameUtf8.c_str(), focusedPid, windowNameUtf8.c_str());
+            }
             else
                 ImGui::TextWrapped(R"(Focused process: "%ws" (PID %d))", processName.c_str(), focusedPid);
 
@@ -666,8 +776,554 @@ void SelectedInstanceWindow()
 
     ImGui::PushID(128794);
     ImGui::Spacing();
-    ImGui::TextWrapped("Controller index");
-    ImGui::SliderInt("", (int*)&instance.controllerIndex, 0, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::Separator();
+    ImGui::TextWrapped("Controller index 1");
+    ImGui::SliderInt("##CI1", (int*)&instance.controllerIndex, 0, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::TextWrapped("Controller index 2");
+    ImGui::SliderInt("##CI2", (int*)&instance.controllerIndex2, 0, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::Separator();
+    ImGui::TextWrapped("Controller index 3");
+    ImGui::SliderInt("##CI3", (int*)&instance.controllerIndex3, 0, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::Separator();
+    ImGui::TextWrapped("Controller index 4");
+    ImGui::SliderInt("##CI4", (int*)&instance.controllerIndex4, 0, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::TextWrapped("If Translate X to MKB is selected, mouse and keyboard will be emulated from first ControllerIndex." 
+        "Option will automatically deactivate if a keyboard or mouse is selected for the instance. "
+        "Uses OpenXinput directly. "
+        "");
+    ImGui::Checkbox("Translate X to MKB", &currentProfile.TranslateXinputtoMKB); //
+    if (currentProfile.TranslateXinputtoMKB)
+        currentProfile.TranslateMKBtoXinput = false;
+    if (currentProfile.TranslateXinputtoMKB || currentProfile.TranslateMKBtoXinput)
+    {
+        if (ImGui::CollapsingHeader("Translation Mappings", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            // A key
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBAkey);
+                ImGui::TextWrapped("A is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressA = false;
+
+                if (waitingKeyPressA)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##A"); //these need unique IDs or text
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressA = false;
+                        currentProfile.XinputtoMKBAkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##A1"))//these need unique IDs or text
+                {
+                    waitingKeyPressA = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            // B key
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBBkey);
+                ImGui::TextWrapped("B is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressB = false;
+
+                if (waitingKeyPressB)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##B");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressB = false;
+                        currentProfile.XinputtoMKBBkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##B1"))
+                {
+                    waitingKeyPressB = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            // X key
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBXkey);
+                ImGui::TextWrapped("X is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressX = false;
+
+                if (waitingKeyPressX)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##C");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressX = false;
+                        currentProfile.XinputtoMKBXkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##C1"))
+                {
+                    waitingKeyPressX = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            // Y key
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBYkey);
+                ImGui::TextWrapped("Y is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressY = false;
+
+                if (waitingKeyPressY)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##D1");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressY = false;
+                        currentProfile.XinputtoMKBYkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##D1"))
+                {
+                    waitingKeyPressY = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            // RS key
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBRSkey);
+                ImGui::TextWrapped("Right Shoulder is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressRS = false;
+
+                if (waitingKeyPressRS)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##E");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressRS = false;
+                        currentProfile.XinputtoMKBRSkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##E1"))
+                {
+                    waitingKeyPressRS = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            // LS key
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBLSkey);
+                ImGui::TextWrapped("Left Shoulder is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressLS = false;
+
+                if (waitingKeyPressLS)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##F");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressLS = false;
+                        currentProfile.XinputtoMKBLSkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##F1"))
+                {
+                    waitingKeyPressLS = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///right
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBrightkey);
+                ImGui::TextWrapped("right is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressright = false;
+
+                if (waitingKeyPressright)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##G");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressright = false;
+                        currentProfile.XinputtoMKBrightkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##G1"))
+                {
+                    waitingKeyPressright = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///left
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBleftkey);
+                ImGui::TextWrapped("left is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressleft = false;
+
+                if (waitingKeyPressleft)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##H");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressleft = false;
+                        currentProfile.XinputtoMKBleftkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##H1"))
+                {
+                    waitingKeyPressleft = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///up
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBupkey);
+                ImGui::TextWrapped("up is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressup = false;
+
+                if (waitingKeyPressup)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##I");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressup = false;
+                        currentProfile.XinputtoMKBupkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##I1"))
+                {
+                    waitingKeyPressup = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///down
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBdownkey);
+                ImGui::TextWrapped("down is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressdown = false;
+
+                if (waitingKeyPressdown)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##J");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressdown = false;
+                        currentProfile.XinputtoMKBdownkey = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##J2"))
+                {
+                    waitingKeyPressdown = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///right stick press
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBstickR);
+                ImGui::TextWrapped("Right Stick Press is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressstickR = false;
+
+                if (waitingKeyPressstickR)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##K");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressstickR = false;
+                        currentProfile.XinputtoMKBstickR = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##K1"))
+                {
+                    waitingKeyPressstickR = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///left stick press
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBstickL);
+                ImGui::TextWrapped("Left Stick Press is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressstickL = false;
+
+                if (waitingKeyPressstickL)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##L");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressstickL = false;
+                        currentProfile.XinputtoMKBstickL = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##L1"))
+                {
+                    waitingKeyPressstickL = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///stick move right
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBstickright);
+                ImGui::TextWrapped("stick move right is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressstickright = false;
+
+                if (waitingKeyPressstickright)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##M2");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressstickright = false;
+                        currentProfile.XinputtoMKBstickright = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##M"))
+                {
+                    waitingKeyPressstickright = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///stick move left
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBstickleft);
+                ImGui::TextWrapped("stick move left is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressstickleft = false;
+
+                if (waitingKeyPressstickleft)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##N");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressstickleft = false;
+                        currentProfile.XinputtoMKBstickleft = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##N1"))
+                {
+                    waitingKeyPressstickleft = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///stick move up
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBstickup);
+                ImGui::TextWrapped("stick move up is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressstickup = false;
+
+                if (waitingKeyPressstickup)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##O");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressstickup = false;
+                        currentProfile.XinputtoMKBstickup = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##O1"))
+                {
+                    waitingKeyPressstickup = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///stick move up
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBstickdown);
+                ImGui::TextWrapped("stick move Down is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressstickdown = false;
+
+                if (waitingKeyPressstickdown)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##P");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressstickdown = false;
+                        currentProfile.XinputtoMKBstickdown = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##P1"))
+                {
+                    waitingKeyPressstickdown = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///start button
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBstart);
+                ImGui::TextWrapped("Start button is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressstart = false;
+
+                if (waitingKeyPressstart)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##Q");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressstart = false;
+                        currentProfile.XinputtoMKBstart = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##Q1"))
+                {
+                    waitingKeyPressstart = true;
+                    lastVKcode = -1;
+                }
+            }
+            ImGui::Separator();
+            ///option button
+            {
+                const auto XAString = VkToKeyName(currentProfile.XinputtoMKBoption);
+                ImGui::TextWrapped("option button is mapped to: %s", (XAString.c_str()));
+
+                static bool waitingKeyPressoption = false;
+
+                if (waitingKeyPressoption)
+                {
+                    PushDisabled();
+                    ImGui::Button("Press Keyboard button...##R");
+                    PopDisabled();
+
+                    if (lastVKcode != -1)
+                    {
+                        waitingKeyPressoption = false;
+                        currentProfile.XinputtoMKBoption = lastVKcode;
+                    }
+                }
+                else if (ImGui::Button("Click to change##R2"))
+                {
+                    waitingKeyPressoption = true;
+                    lastVKcode = -1;
+                }
+            }
+        }
+        if (ImGui::CollapsingHeader("Translation Options", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            if (currentProfile.TranslateXinputtoMKB)
+            {
+                currentProfile.TranslateMKBtoXinput = false;
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::TextWrapped("Scanoption Will prescan and render coordinates if any BMPs or static points are loaded."
+                    "Place .BMP files next to exe. named A0 for A button and +1 for each bmp");
+                ImGui::Checkbox("Scanoption", &currentProfile.ScanOption); //
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::TextWrapped("Uses shoulder buttons for point next or previous point if enabled"
+                    "");
+                ImGui::Checkbox("ShoulderScroll", &currentProfile.Shoulderswappoints); //
+                ImGui::Separator();
+                ImGui::Spacing();
+            }
+            if (currentProfile.ScanOption)
+            {
+                ImGui::TextWrapped("Any button set as static will not forget coordinates found"
+                    "");
+
+                ImGui::Spacing();
+                ImGui::Checkbox("A static", &currentProfile.XAstatic); //
+                ImGui::Checkbox("B static", &currentProfile.XBstatic); //
+                ImGui::Checkbox("X static", &currentProfile.XXstatic); //
+                ImGui::Checkbox("Y static", &currentProfile.XYstatic); //
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::TextWrapped("Input Actions on coordinate"
+                    "");
+
+                ImGui::Spacing();
+                ImGui::Checkbox("A click", &currentProfile.XAclick); //
+                ImGui::Checkbox("A move", &currentProfile.XAmove); //
+                ImGui::Checkbox("B click", &currentProfile.XBclick); //
+                ImGui::Checkbox("B move", &currentProfile.XBmove); //
+                ImGui::Checkbox("X click", &currentProfile.XXclick); //
+                ImGui::Checkbox("X move", &currentProfile.XXmove); //
+                ImGui::Checkbox("Y click", &currentProfile.XYclick); //
+                ImGui::Checkbox("Y move", &currentProfile.XYmove); //
+                ImGui::Separator();
+            }
+            ImGui::Separator();
+            ImGui::Checkbox("Lefthanded Stick. moves mouse with left stick and button map on right stick. or opposite if disabled", &currentProfile.XinputtoMKBstickinvert); //
+            ImGui::Separator();
+            ImGui::SliderInt("Sens", (int*)&currentProfile.XinputtoMKBsens, 1, 40, "%d", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::Separator();
+            ImGui::SliderInt("Sens curve", (int*)&currentProfile.XinputtoMKBsensmult, 1, 20, "%d", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::Separator();
+            ImGui::SliderInt("Deadzone", (int*)&currentProfile.XinputtoMKBDeadzone, 1, 20, "%d", ImGuiSliderFlags_AlwaysClamp);
+        }
+    }
     ImGui::PopID();
 }
 
@@ -693,7 +1349,7 @@ void OptionsMenu()
         if (!lockInputWithTheEndKey) PopDisabled();
     }
 
-    if (ImGui::CollapsingHeader("Profiles", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Leaf))
+    if (ImGui::CollapsingHeader("Profiles", ImGuiTreeNodeFlags_DefaultOpen))
     {
         static bool needsRefreshing = true;
 
@@ -801,7 +1457,7 @@ void OptionsMenu()
         }
     }
 
-    if (ImGui::CollapsingHeader("Injection method", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Leaf))
+    if (ImGui::CollapsingHeader("Injection method", ImGuiTreeNodeFlags_DefaultOpen))
     {
         {
             const char* items[] = { "Remote Load Library", "EasyHook Inject", "EasyHook Stealth Inject" };
@@ -850,7 +1506,7 @@ void OptionsMenu()
         }
     }
 
-    if (ImGui::CollapsingHeader("Hooks", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Leaf))
+    if (ImGui::CollapsingHeader("Hooks", ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextWrapped("See the descriptions in the in-game hooks GUI for more details");
 
@@ -860,15 +1516,48 @@ void OptionsMenu()
         }
     }
 
-    ImGui::Checkbox("Dinput to Xinput redirection", &currentProfile.dinputToXinputRedirection);
+    if (ImGui::CollapsingHeader("Hooks Options", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        if (IsHookEnabled(currentProfile, ProtoHookIDs::XinputHookID))
+        {
+            ImGui::Checkbox("Xinput: Use OpenXinput", &currentProfile.useOpenXinput);
+        }
+        else currentProfile.useOpenXinput = false;
 
-    ImGui::Checkbox("Use OpenXinput", &currentProfile.useOpenXinput);
-	
-    ImGui::Checkbox("Use fake clip cursor", &currentProfile.useFakeClipCursor);
-	
-    ImGui::Checkbox("Show fake cursor when image updated", &currentProfile.showCursorWhenImageUpdated);
+        if (IsHookEnabled(currentProfile, ProtoHookIDs::XinputHookID))
+        {
+            ImGui::Checkbox("Xinput: Translate MKB to fake Xinput", &currentProfile.TranslateMKBtoXinput);
+            ImGui::Checkbox("Xinput: Dinput to Xinput redirection", &currentProfile.dinputToXinputRedirection);
+        }
+        else currentProfile.TranslateMKBtoXinput = false;
 
-    if (ImGui::CollapsingHeader("Message Filters", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Leaf))
+        if (currentProfile.TranslateMKBtoXinput)
+        {
+            currentProfile.TranslateXinputtoMKB = false;
+            currentProfile.ScanOption = false;
+        }
+        if (IsHookEnabled(currentProfile, ProtoHookIDs::RegisterRawInputHookID))
+        {
+            ImGui::Checkbox("RegisterRawInput: ReRegister", &currentProfile.Reregisterinput);
+        }
+        else currentProfile.Reregisterinput = false;
+
+        if (IsHookEnabled(currentProfile, ProtoHookIDs::SetCursorPosHookID))
+        {
+            ImGui::Checkbox("SetCursorPos Message Pos", &currentProfile.SetCursorPosHookMessages);
+        }
+        else currentProfile.SetCursorPosHookMessages = false;
+
+        if (IsHookEnabled(currentProfile, ProtoHookIDs::ClipCursorHookID))
+        {
+            ImGui::Checkbox("Clipcursor: Use fake clip cursor", &currentProfile.useFakeClipCursor);
+        }
+        else currentProfile.useFakeClipCursor = false;
+
+        if (IsHookEnabled(currentProfile, ProtoHookIDs::CursorVisibilityStateHookID))
+            ImGui::Checkbox("CursorVisibility: Show fake cursor when image updated", &currentProfile.showCursorWhenImageUpdated);
+    }
+    if (ImGui::CollapsingHeader("Message Filters", ImGuiTreeNodeFlags_DefaultOpen))
     {
         for (auto& filter : currentProfile.messageFilters)
         {
@@ -876,42 +1565,50 @@ void OptionsMenu()
         }
     }
 
-    if (ImGui::CollapsingHeader("Options", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Leaf))
+    if (ImGui::CollapsingHeader("Options", ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::Checkbox("Draw fake mouse cursor", &currentProfile.drawFakeMouseCursor);
-    	
+        
+    	if (currentProfile.drawFakeMouseCursor)
+        { 
+            ImGui::Checkbox("Fake cursor offset fix", &currentProfile.drawFakeCursorFix);
+            ImGui::Checkbox("Toggle fake cursor shortcut (Home)", &currentProfile.toggleFakeCursorVisibilityShortcut);
+        }
         ImGui::Checkbox("Allow fake cursor to go out of bounds", &currentProfile.allowMouseOutOfBounds);
         ImGui::Checkbox("Extend fake cursor boundaries", &currentProfile.extendMouseBounds);
-
-        ImGui::Checkbox("Toggle fake cursor shortcut (Home)", &currentProfile.toggleFakeCursorVisibilityShortcut);
-
+        ImGui::Checkbox("Put Mouse Inside Window", &currentProfile.putMouseInsideWindow);
         ImGui::Separator();
 
         ImGui::Checkbox("Send mouse movement messages", &currentProfile.sendMouseMovementMessages);
         ImGui::Checkbox("Send mouse button messages", &currentProfile.sendMouseButtonMessages);
         ImGui::Checkbox("Send mouse wheel messages", &currentProfile.sendMouseWheelMessages);
         ImGui::Checkbox("Send keyboard button messages", &currentProfile.sendKeyboardButtonMessages);
+        ImGui::Checkbox("Send mouse double click messages", &currentProfile.sendMouseDblClkMessages);
+        ImGui::Checkbox("Use Pointer Messages For Mouse", &currentProfile.PointerInMouse);
+        ImGui::Checkbox("Message Subwindows", &currentProfile.SendMessagesToSubWindows); 
 
     }
 
-    if (ImGui::CollapsingHeader("Focus loop", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Leaf))
+    if (ImGui::CollapsingHeader("Focus loop", ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextWrapped("This is required for any focus loop messages to be sent");
         ImGui::Checkbox("Enabled focus message loop", &currentProfile.focusMessageLoop);
 
         ImGui::Separator();
-
-        ImGui::TextWrapped("Some games only work with specific messages, some games break with specific messages. Make sure to test different combinations");
-
-        ImGui::Checkbox("Send WM_ACTIVATE", &currentProfile.focusLoopSendWM_ACTIVATE);
-        ImGui::Checkbox("Send WM_NCACTIVATE", &currentProfile.focusLoopSendWM_NCACTIVATE);
-        ImGui::Checkbox("Send WM_ACTIVATEAPP", &currentProfile.focusLoopSendWM_ACTIVATEAPP);
-        ImGui::Checkbox("Send WM_SETFOCUS", &currentProfile.focusLoopSendWM_SETFOCUS);
-        ImGui::Checkbox("Send WM_MOUSEACTIVATE", &currentProfile.focusLoopSendWM_MOUSEACTIVATE);
-
+        if (currentProfile.focusMessageLoop)
+        { 
+            ImGui::TextWrapped("Some games only work with specific messages, some games break with specific messages. Make sure to test different combinations");
+            ImGui::TextWrapped("Remember that message spamming can cause message overflow. adjust timer if necessary.");
+            ImGui::SliderInt("##C81", (int*)&currentProfile.focuslooptimer, 0, 1000, "looptimer %d ms", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::Checkbox("Send WM_ACTIVATE", &currentProfile.focusLoopSendWM_ACTIVATE);
+            ImGui::Checkbox("Send WM_NCACTIVATE", &currentProfile.focusLoopSendWM_NCACTIVATE);
+            ImGui::Checkbox("Send WM_ACTIVATEAPP", &currentProfile.focusLoopSendWM_ACTIVATEAPP);
+            ImGui::Checkbox("Send WM_SETFOCUS", &currentProfile.focusLoopSendWM_SETFOCUS);
+            ImGui::Checkbox("Send WM_MOUSEACTIVATE", &currentProfile.focusLoopSendWM_MOUSEACTIVATE);
+        }
     }
 
-    if (ImGui::CollapsingHeader("Handles to rename", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Leaf))
+    if (ImGui::CollapsingHeader("Handles to rename", ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextWrapped("These options require the Rename Handles hook");
 
@@ -1008,7 +1705,7 @@ void OptionsMenu()
         }
     }
 
-    if (ImGui::CollapsingHeader("Messages to block", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Leaf))
+    if (ImGui::CollapsingHeader("Messages to block", ImGuiTreeNodeFlags_DefaultOpen))
     {
         static bool onlyShowBlocked = false;
         ImGui::Checkbox("Only show blocked", &onlyShowBlocked);

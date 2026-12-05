@@ -5,36 +5,61 @@
 namespace Proto
 {
 
-class FakeCursor
-{
-	std::mutex mutex{};
-	std::condition_variable conditionvar{};
+	class FakeCursor
+	{
+		std::mutex mutex{};
+		std::condition_variable conditionvar{};
 
-	HWND pointerWindow = nullptr;
-	HDC hdc;
-	HBRUSH transparencyBrush;
-	HCURSOR hCursor;
-	static constexpr auto transparencyKey = RGB(0, 0, 1);
-	
-	int oldX, oldY;
-	bool oldHadShowCursor = true;
+		HWND pointerWindow = nullptr;
+		HDC hdc;
+		HBRUSH transparencyBrush;
+		HCURSOR hCursor;
 
-	// This is either on or off for a given game (ie. it doesn't change)
-	bool drawingEnabled = false;
+		static constexpr auto transparencyKey = RGB(0, 0, 1);
 
-	// This changes when the hook detects SetCursor/ShowCursor
-	bool showCursor = true;
+		int oldX, oldY;
+		bool oldHadShowCursor = true;
+		//TODO: width/height probably needs to change
 
-	bool toggleVisilbityShorcutEnabled = false;
-	unsigned int toggleVisibilityVkey = VK_HOME;
-	
-	void DrawCursor();
-	
+
+		// DrawFakeCursorFix. cursor offset scan and cursor size fix
+		HCURSOR oldhCursor = NULL;
+
+		// This is either on or off for a given game (ie. it doesn't change)
+		bool drawingEnabled = false;
+
+		// This changes when the hook detects SetCursor/ShowCursor
+		bool showCursor = true;
+
+		bool toggleVisilbityShorcutEnabled = false;
+		unsigned int toggleVisibilityVkey = VK_HOME;
+
+		
+
+		//TranslateXtoMKB
+		POINT OldspotA, OldspotB, OldspotX, OldspotY;
+		int oldmessage = 0;
+		bool messageshown = false;
+		HWND selectorhwnd = nullptr; //copy of variable in TranslateXtoMKB to avoid accessing it multiple times with critical section in DrawCursor
+
+		void DrawMessage(HDC hdc, HWND window, HBRUSH Brush, int message);
+		void DrawFoundSpots(HDC hdc, POINT spotA, POINT spotB, POINT spotX, POINT spotY, HWND window, bool redraw);
+		void DrawPointsandMessages(bool redraw);
+		void DrawCursor();
+
+
 public:
 	static FakeCursor state;
+	static bool DrawFakeCursorFix;
+	static void setmonitorscale(int scale);
 
 	void StartInternal();
+
 	void StartDrawLoopInternal();
+	void UpdatePointerWindowLoopInternal(); // Checks the selected window dimensions.
+	void GetWindowDimensions(HWND hWnd); // For pointerWindow
+
+	static int Showmessage;
 
 	static bool& GetToggleVisilbityShorcutEnabled()
 	{
@@ -79,7 +104,7 @@ public:
 	
 	static void EnableDisableFakeCursor(bool enable);
 
-	static void Initialise();
+	static void Initialise(HMODULE module);
 };
 
 }

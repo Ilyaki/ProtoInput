@@ -6,26 +6,28 @@
 namespace Proto
 {
 
-class MouseButtonFilter : public MessageFilterBase<ProtoMessageFilterIDs::MouseButtonFilterID, WM_LBUTTONDOWN, WM_XBUTTONUP>
+class MouseButtonFilter : public MessageFilterBase<ProtoMessageFilterIDs::MouseButtonFilterID, WM_LBUTTONDOWN, WM_XBUTTONDBLCLK>
 {
 public:
 	static constexpr unsigned int signature = 0x10000000;
 	
-	static bool Filter(unsigned int message, unsigned int* lparam, unsigned int* wparam, intptr_t hwnd)
+	static bool Filter(unsigned int* message, unsigned int* lparam, unsigned int* wparam, intptr_t hwnd)
 	{
-		if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP ||
-			message == WM_RBUTTONDOWN || message == WM_RBUTTONUP ||
-			message == WM_MBUTTONDOWN || message == WM_MBUTTONUP ||
-			message == WM_XBUTTONDOWN || message == WM_MBUTTONUP)
+		if (*message == WM_LBUTTONDOWN || *message == WM_LBUTTONUP || *message == WM_LBUTTONDBLCLK ||
+			*message == WM_RBUTTONDOWN || *message == WM_RBUTTONUP || *message == WM_RBUTTONDBLCLK ||
+			*message == WM_MBUTTONDOWN || *message == WM_MBUTTONUP || *message == WM_MBUTTONDBLCLK ||
+			*message == WM_XBUTTONDOWN || *message == WM_XBUTTONUP || *message == WM_XBUTTONDBLCLK)
 		{
 			if ((*wparam & signature) != 0)
 			{
-				*wparam = (*wparam) & (~signature);
-				return true;
+				*wparam = (*wparam) & (~signature); //clean wparam
+				if (InputMsgTranslator::ScalingEnabled)
+				{
+					*lparam = InputMsgTranslator::ProcessedLparam(*lparam, (HWND)hwnd, false, InputMsgTranslator::ScalingEnabled);
+				}
 			}
 			else return false;
 		}
-
 		return true;
 	}
 

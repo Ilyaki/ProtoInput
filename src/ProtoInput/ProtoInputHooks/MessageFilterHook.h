@@ -33,6 +33,7 @@ public:
 	void UninstallImpl() override;
 
 	static bool IsKeyboardButtonFilterEnabled();
+	static bool IsPointerTranslateEnabled();
 };
 
 }

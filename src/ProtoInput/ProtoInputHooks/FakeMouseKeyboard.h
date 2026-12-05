@@ -39,11 +39,13 @@ class FakeMouseKeyboard
 {
 	static FakeMouseState mouseState;
 	static FakeKeyboardState keyboardState;
+	static void CursorRestriction(int dx, int dy, bool setpos);
 	
 public:
 	static const FakeMouseState& GetMouseState() { return mouseState; }
+	//static const FakeKeyboardState& GetKeyBoardState() { return keyboardState; }
 	static void AddMouseDelta(int dx, int dy);
-	static void SetMousePos(int x, int y);
+	static void SetMousePos(int x, int y, bool sendmessage);
 	
 	static void SetClipCursor(int clientLeft, int clientTop, int clientRight, int clientBottom);
 	static void RemoveClipCursor();
@@ -55,18 +57,33 @@ public:
 	static void ClearAsyncKeyState(int vkey);
 	static bool IsKeyStatePressed(int vkey);
 	static bool IsAsyncKeyStatePressed(int vkey);
+	static bool IsExtendedKeyStatePressed(int vkey); //To use the exteended key flag (like arrow keys)
+
+	// Some games must use the exact window rect to determine the edge of the window.
+	static bool PutMouseInsideWindow;
+	// IgnoreTopLeft and IgnoreBottomRight for PutMouseInsideWindow
+	static bool DefaultTopLeftMouseBounds;
+	static bool DefaultBottomRightMouseBounds;
 
 	static unsigned int GetMouseMkFlags()
 	{
 #define PROTO_MMFKEY(x, y) ((FakeMouseKeyboard::IsKeyStatePressed(x)) ? (y) : (0))
 
-		return	PROTO_MMFKEY(VK_CONTROL, MK_CONTROL) |
-				PROTO_MMFKEY(VK_SHIFT, MK_SHIFT) |
-				PROTO_MMFKEY(VK_LBUTTON, MK_LBUTTON) |
-				PROTO_MMFKEY(VK_MBUTTON, MK_MBUTTON) |
-				PROTO_MMFKEY(VK_RBUTTON, MK_RBUTTON) |
-				PROTO_MMFKEY(VK_XBUTTON1, MK_XBUTTON1) |
-				PROTO_MMFKEY(VK_XBUTTON2, MK_XBUTTON2);
+	//	return	PROTO_MMFKEY(VK_CONTROL, MK_CONTROL) |
+	//			PROTO_MMFKEY(VK_SHIFT, MK_SHIFT) |
+	//			PROTO_MMFKEY(VK_LBUTTON, MK_LBUTTON) |
+	//			PROTO_MMFKEY(VK_MBUTTON, MK_MBUTTON) |
+	//			PROTO_MMFKEY(VK_RBUTTON, MK_RBUTTON) |
+	//			PROTO_MMFKEY(VK_XBUTTON1, MK_XBUTTON1) |
+	//			PROTO_MMFKEY(VK_XBUTTON2, MK_XBUTTON2);
+
+		return	PROTO_MMFKEY(0x11, 0x0008) |
+			PROTO_MMFKEY(0x10, 0x0004) |
+			PROTO_MMFKEY(0x01, 0x0001) |
+			PROTO_MMFKEY(0x04, 0x0010) |
+			PROTO_MMFKEY(0x02, 0x0002) |
+			PROTO_MMFKEY(0x05, 0x0020) |
+			PROTO_MMFKEY(0x06, 0x0040);
 
 #undef PROTO_MMFKEY
 

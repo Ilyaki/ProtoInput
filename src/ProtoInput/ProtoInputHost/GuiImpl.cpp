@@ -166,6 +166,19 @@ int ProtoHost::ShowGuiImpl()
     ImFont* font = io.Fonts->AddFontFromMemoryCompressedTTF(Sweet16_compressed_data, Sweet16_compressed_size, 16);
     io.Fonts->Build();
 
+    //window icon
+    HICON appIcon = static_cast<HICON>(LoadImageW(
+        hInstance,
+        MAKEINTRESOURCEW(101), // Replace with your resource ID
+        IMAGE_ICON,
+        0, 0,
+        LR_DEFAULTSIZE));
+
+    if (appIcon)
+    {
+        SendMessageW(Hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(appIcon));
+        SendMessageW(Hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(appIcon));
+    }
     // Main loop
     MSG msg;
     ZeroMemory(&msg, sizeof(msg));

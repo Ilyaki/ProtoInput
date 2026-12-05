@@ -23,7 +23,7 @@
     <ProjectGuid>{91F50DCA-3875-4D2B-8B49-F2AD1DBDB209}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
     <RootNamespace>ProtoInputHost</RootNamespace>
-    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformVersion>10.0.18362.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
@@ -199,6 +199,13 @@
     <ClInclude Include="MessageList.h" />
     <ClInclude Include="Profiles.h" />
     <ClInclude Include="RawInput.h" />
+    <ClInclude Include="resource.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="ProtoInputHost.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="icon1.ico" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

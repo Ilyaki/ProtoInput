@@ -124,6 +124,9 @@ int main()
 			InstallHook(instanceHandle, ClipCursorHookID);
 			InstallHook(instanceHandle, FocusHooksHookID);
 			InstallHook(instanceHandle, RenameHandlesHookID);
+			InstallHook(instanceHandle, GetCursorInfoHookID);
+			InstallHook(instanceHandle, SetWindowsHookHookID);
+			InstallHook(instanceHandle, GetRawInputBufferHookID);
 
 			EnableMessageFilter(instanceHandle, RawInputFilterID);
 			EnableMessageFilter(instanceHandle, MouseMoveFilterID);
@@ -132,6 +135,7 @@ int main()
 			EnableMessageFilter(instanceHandle, WindowActivateAppFilterID);
 			EnableMessageFilter(instanceHandle, MouseWheelFilterID);
 			EnableMessageFilter(instanceHandle, MouseButtonFilterID);
+			EnableMessageFilter(instanceHandle, PointerMessageTranslatorID);
 
 			SetupMessagesToSend(instanceHandle);
 

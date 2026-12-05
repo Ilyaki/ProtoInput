@@ -21,6 +21,7 @@ struct RawInputState
 	bool sendMouseButtonMessages = false;
 	bool sendMouseMoveMessages = false;
 	bool sendKeyboardPressMessages = false;
+	bool sendMouseDblClkMessages = false;
 
 	// 'Freeze' input means don't send any input to the game, so it doesn't interfere when setting things up
 	bool externalFreezeInput = false;
@@ -35,22 +36,39 @@ class RawInput
 {
 private:
 	static std::bitset<9> usages;
-	static std::vector<HWND> forwardingWindows;
-
+	
+	
 	static const std::vector<USAGE> usageTypesOfInterest;
 
 	static void ProcessMouseInput(const RAWMOUSE& data, HANDLE deviceHandle);
 	static void ProcessKeyboardInput(const RAWKEYBOARD& data, HANDLE deviceHandle);
 
+	static bool locked; //input lock state
+	static bool alreadyAddToACL;
+
 public:
+	static void SendInputMessages(const RAWMOUSE& data);
+	static void SendKeyMessage(const RAWKEYBOARD& data, bool pressed);
+	static void ToggleLockInput();
+	static void InjectFakeRawInput(RAWINPUT& fakeInput);
+	static std::vector<HWND> forwardingWindows;
 	static RawInputState rawInputState;
 	static HWND rawInputHwnd;
 	static bool forwardRawInput;
+	static bool PointerInMouse; //runtime gui toggle
+	static bool TranslateXinputtoMKB;
+	static bool TranslateXinputtoMKB2;
+	static bool MessageAllWindows;
 
+	static bool InputQ; //getrawinputbuffer
+
+	static RAWINPUT FakeMouseDevice;
+	static RAWINPUT FakeKbDevice;
 	// Passes input from all devices to the game. Proto Input doesn't process anything
 	static bool rawInputBypass;
-	
-	static std::vector<RAWINPUT> rawinputs;
+
+	//Reregisters devices to game then reactivates registerinput hook. called from dllmain
+	static size_t BufferCounter;
 	static RAWINPUT inputBuffer[RawInputBufferSize];
 
 	static bool lockInputToggleEnabled;
