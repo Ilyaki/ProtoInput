@@ -676,7 +676,7 @@ void FakeCursor::StartInternal()
 {
     Proto::AddThreadToACL(GetCurrentThreadId());
 
-    Sleep(500);
+    //Sleep(500);
 
     const auto hInstance = GetModuleHandle(NULL);
 
@@ -726,7 +726,7 @@ void FakeCursor::StartInternal()
 
         // ShowWindow(pointerWindow, SW_SHOWDEFAULT);
         // UpdateWindow(pointerWindow);
-        //EnableDisableFakeCursor(drawingEnabled);
+        EnableDisableFakeCursor(drawingEnabled);
 
     	// Over every screen
         EnumDisplayMonitors(nullptr, nullptr, &EnumWindowsProc, 0);

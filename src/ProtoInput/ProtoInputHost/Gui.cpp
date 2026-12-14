@@ -16,17 +16,7 @@
 namespace ProtoHost
 {
 
-enum class RuntimeInjectionType : int
-{
-    REMOTE_LOAD_LIBRARY_INJECTION = 0,
-    EASYHOOK_INJECTION,
-    EASYHOOK_STEALTH_INJECTION
-};
 
-enum class StartupInjectionType : int
-{
-    EASYHOOK_CREATE_AND_INJECT
-};
 
 struct ProcInfo
 {
@@ -104,7 +94,63 @@ void OnInputLockChange(bool locked)
     bool freeze = !isInputCurrentlyLocked && freezeGameInputWhileInputNotLocked;
 
     for (const auto& instanceHandle : trackedInstanceHandles)
+    {
+
+        if (!locked)
+        {
+            for (const auto& hook : currentProfile.hooks)
+            {
+                if (currentProfile.HookOnlock[hook.id])
+                {
+                    UninstallHook(instanceHandle, static_cast<ProtoHookIDs>(hook.id));
+                }
+            }
+            for (const auto& filter : currentProfile.messageFilters)
+            {
+                if (currentProfile.MessageFilterOnlock[filter.id])
+                {
+                    DisableMessageFilter(instanceHandle, static_cast<ProtoMessageFilterIDs>(filter.id));
+                }
+            }
+        }
+        else
+        {
+            for (const auto& hook : currentProfile.hooks)
+            {
+                if (currentProfile.HookOnlock[hook.id])
+                {
+                    InstallHook(instanceHandle, static_cast<ProtoHookIDs>(hook.id));
+                }
+            }
+            for (const auto& filter : currentProfile.messageFilters)
+            {
+                if (currentProfile.MessageFilterOnlock[filter.id])
+                {
+                    EnableMessageFilter(instanceHandle, static_cast<ProtoMessageFilterIDs>(filter.id));
+                }
+            }
+
+            if (currentProfile.FocusLoopOnLock)
+            {
+                StartFocusMessageLoop(instanceHandle,
+                    currentProfile.focuslooptimer,
+                    currentProfile.focusLoopSendWM_ACTIVATE,
+                    currentProfile.focusLoopSendWM_ACTIVATEAPP,
+                    currentProfile.focusLoopSendWM_NCACTIVATE,
+                    currentProfile.focusLoopSendWM_SETFOCUS,
+                    currentProfile.focusLoopSendWM_MOUSEACTIVATE);
+
+                Sleep(1000);
+                StopFocusMessageLoop(instanceHandle);
+            }
+		}
+
+
         SetExternalFreezeFakeInput(instanceHandle, freeze);
+    }
+        
+
+
 }
 
 bool Launch()
@@ -188,7 +234,7 @@ bool Launch()
         SetTranslateXinputtoMKB(instanceHandle, currentProfile.TranslateXinputtoMKB);
 
         SetReregisterinput(instanceHandle, currentProfile.Reregisterinput);
-        SetPointerInMouse(instanceHandle, currentProfile.PointerInMouse);
+
         SetSendMessagesToSubWindows(instanceHandle, currentProfile.SendMessagesToSubWindows);
         if (hookEnabled(RegisterRawInputHookID))        InstallHook(instanceHandle, RegisterRawInputHookID);
         if (hookEnabled(GetRawInputDataHookID))         InstallHook(instanceHandle, GetRawInputDataHookID);
@@ -206,7 +252,7 @@ bool Launch()
         if (hookEnabled(CursorVisibilityStateHookID))   InstallHook(instanceHandle, CursorVisibilityStateHookID);
 
         SetCursorClipOptions(instanceHandle, currentProfile.useFakeClipCursor);
-        if (hookEnabled(ClipCursorHookID))              InstallHook(instanceHandle, ClipCursorHookID);
+        if (hookEnabled(ClipCursorHookID) )              InstallHook(instanceHandle, ClipCursorHookID);
     	
         if (hookEnabled(FocusHooksHookID))              InstallHook(instanceHandle, FocusHooksHookID);
         if (hookEnabled(RenameHandlesHookID))           InstallHook(instanceHandle, RenameHandlesHookID);
@@ -1415,7 +1461,7 @@ void OptionsMenu()
         {
             needJsonExtensionWarning = false;
 
-            constexpr std::string_view suffix = ".json";
+            constexpr std::string_view suffix = ".js";
 
             if (!(saveFileName.size() >= suffix.size() && 0 == saveFileName.compare(saveFileName.size() - suffix.size(), suffix.size(), suffix)))
             {
@@ -1425,7 +1471,7 @@ void OptionsMenu()
                 ImGui::OpenPopup("Overwrite existing");
             else
             {
-                Profile::SaveToFile(currentProfile, saveFileName);
+                Profile::SaveToFile(currentProfile, saveFileName, true);
                 needsRefreshing = true;
             }
         }
@@ -1442,11 +1488,12 @@ void OptionsMenu()
         if (ImGui::BeginPopupModal("Overwrite existing", NULL, ImGuiWindowFlags_AlwaysAutoResize))
         {
             ImGui::Text("Overwrite existing file?\n\n");
+            ImGui::Text("No guarantee .js file will be readable by nucleus\n\n");
             ImGui::Separator();
 
             if (ImGui::Button("OK", ImVec2(120, 0)))
             {
-                Profile::SaveToFile(currentProfile, saveFileName);
+                Profile::SaveToFile(currentProfile, saveFileName, false);
                 needsRefreshing = true;
                 ImGui::CloseCurrentPopup();
             }
@@ -1513,6 +1560,9 @@ void OptionsMenu()
         for (auto& hook : currentProfile.hooks)
         {
             ImGui::Checkbox(hook.uiLabel.c_str(), &hook.enabled);
+           // ImGui::SameLine();
+          //  const std::string label = "Lock Toggle ##" + std::to_string(hook.id);
+          //  ImGui::Checkbox(label.c_str(), &currentProfile.HookOnlock[hook.id]);
         }
     }
 
@@ -1562,6 +1612,9 @@ void OptionsMenu()
         for (auto& filter : currentProfile.messageFilters)
         {
             ImGui::Checkbox(filter.uiLabel.c_str(), &filter.enabled);
+          //  ImGui::SameLine();
+          //  const std::string label = "Lock Toggle ##A" + std::to_string(filter.id);
+          //  ImGui::Checkbox(label.c_str(), &currentProfile.MessageFilterOnlock[filter.id]);
         }
     }
 
@@ -1584,7 +1637,7 @@ void OptionsMenu()
         ImGui::Checkbox("Send mouse wheel messages", &currentProfile.sendMouseWheelMessages);
         ImGui::Checkbox("Send keyboard button messages", &currentProfile.sendKeyboardButtonMessages);
         ImGui::Checkbox("Send mouse double click messages", &currentProfile.sendMouseDblClkMessages);
-        ImGui::Checkbox("Use Pointer Messages For Mouse", &currentProfile.PointerInMouse);
+       // ImGui::Checkbox("Use Pointer Messages For Mouse", &currentProfile.PointerInMouse);
         ImGui::Checkbox("Message Subwindows", &currentProfile.SendMessagesToSubWindows); 
 
     }
@@ -1593,9 +1646,10 @@ void OptionsMenu()
     {
         ImGui::TextWrapped("This is required for any focus loop messages to be sent");
         ImGui::Checkbox("Enabled focus message loop", &currentProfile.focusMessageLoop);
+        ImGui::Checkbox("Lock Controlled Focus loop", &currentProfile.FocusLoopOnLock);
 
         ImGui::Separator();
-        if (currentProfile.focusMessageLoop)
+        if (currentProfile.focusMessageLoop || currentProfile.FocusLoopOnLock)
         { 
             ImGui::TextWrapped("Some games only work with specific messages, some games break with specific messages. Make sure to test different combinations");
             ImGui::TextWrapped("Remember that message spamming can cause message overflow. adjust timer if necessary.");
@@ -1605,10 +1659,11 @@ void OptionsMenu()
             ImGui::Checkbox("Send WM_ACTIVATEAPP", &currentProfile.focusLoopSendWM_ACTIVATEAPP);
             ImGui::Checkbox("Send WM_SETFOCUS", &currentProfile.focusLoopSendWM_SETFOCUS);
             ImGui::Checkbox("Send WM_MOUSEACTIVATE", &currentProfile.focusLoopSendWM_MOUSEACTIVATE);
+            
         }
     }
 
-    if (ImGui::CollapsingHeader("Handles to rename", ImGuiTreeNodeFlags_DefaultOpen))
+    if (ImGui::CollapsingHeader("Handles to rename"))
     {
         ImGui::TextWrapped("These options require the Rename Handles hook");
 
@@ -1705,7 +1760,7 @@ void OptionsMenu()
         }
     }
 
-    if (ImGui::CollapsingHeader("Messages to block", ImGuiTreeNodeFlags_DefaultOpen))
+    if (ImGui::CollapsingHeader("Messages to block"))
     {
         static bool onlyShowBlocked = false;
         ImGui::Checkbox("Only show blocked", &onlyShowBlocked);
@@ -1741,6 +1796,30 @@ void OptionsMenu()
 
         ImGui::Spacing();
     }
+    if (ImGui::CollapsingHeader("Toggle options on lock"))
+    {
+        ImGui::TextWrapped("Checked hooks will install on input lock");
+        ImGui::Spacing();
+        ImGui::Separator();
+        for (auto& hook : currentProfile.hooks)
+        {
+            if (hook.uiLabel == "RenameHandles" || hook.uiLabel == "DinputOrder" || hook.uiLabel == "SetWindowsHook")
+				continue;
+              const std::string label = "Toggle Hook " + hook.uiLabel;
+              ImGui::Checkbox(label.c_str(), &currentProfile.HookOnlock[hook.id]);
+        }
+        ImGui::Spacing();
+        
+        ImGui::TextWrapped("Checked Messagefilters will install on input lock");
+        ImGui::Spacing();
+        ImGui::Separator();
+        for (auto& filter : currentProfile.messageFilters)
+        {
+              const std::string label = "Toggle Filter" + filter.uiLabel;
+              ImGui::Checkbox(label.c_str(), &currentProfile.MessageFilterOnlock[filter.id]);
+        }
+        
+	}
 }
 
 void FirstTimeSetup()
@@ -1811,6 +1890,12 @@ void RenderImgui()
         ImGui::SetNextWindowSize(ImVec2(windowPosB.x - originX, 0.0f), ImGuiCond_Always);
 
 
+       // ImGuiStyle& style = ImGui::GetStyle();
+      //  style.Colors[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.03f, 0.01f, 0.94f);
+        // style.Colors[ImGuiCol_ChildWindowBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+      //  style.Colors[ImGuiCol_PopupBg] = ImVec4(0.26f, 0.26f, 0.46f, 0.70f);s
+       // style.Colors[ImGuiCol_PopupBg] = ImVec4(1.00f, 0.80f, 0.80f, 0.94f);
+       // style.Colors[ImGuiCol_TitleBg] = ImVec4(0.26f, 0.26f, 0.46f, 0.70f);
         ImGui::Begin("Instances", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
         const auto windowSizeA = ImVec2(ImGui::GetWindowSize().x, mainWindowSize.y);
         ImGui::SetWindowSize(windowSizeA);
@@ -1822,8 +1907,13 @@ void RenderImgui()
         ImGui::SetNextWindowSizeConstraints(ImVec2(minSize, sizeY), ImVec2(sizeX - 2 * minSize, sizeY));
         ImGui::SetNextWindowSize(ImVec2(sizeX * sizeB / totalSize, 0.0f), ImGuiCond_Once);
         ImGui::SetNextWindowPos(ImVec2(originX + windowSizeA.x, 0), ImGuiCond_Once);
-
+        //style.Colors[ImGuiCol_TitleBg] = ImVec4(0.26f, 0.46f, 0.26f, 0.70f);
+       // style.Colors[ImGuiCol_WindowBg] = ImVec4(0.26f, 0.46f, 0.26f, 0.70f);
+        // style.Colors[ImGuiCol_ChildWindowBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+       // style.Colors[ImGuiCol_PopupBg] = ImVec4(0.26f, 0.46f, 0.26f, 0.70f);
+      //  style.Colors[ImGuiCol_WindowBg] = ImVec4(0.20f, 0.16f, 0.02f, 0.94f);
         ImGui::Begin("Selected Instance", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+
         auto windowSizeB = ImVec2(ImGui::GetWindowSize().x, mainWindowSize.y);
         windowPosB = ImGui::GetWindowPos();
 
@@ -1846,6 +1936,10 @@ void RenderImgui()
         ImGui::SetNextWindowPos(ImVec2(windowPosB.x + windowSizeB.x, 0), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(maxX - (windowPosB.x + windowSizeB.x), 0.0f), ImGuiCond_Always);
 
+       // style.Colors[ImGuiCol_TitleBg] = ImVec4(0.56f, 0.26f, 0.26f, 0.70f);
+        //style.Colors[ImGuiCol_WindowBg] = ImVec4(0.01f, 0.01f, 0.09f, 0.94f);
+        // style.Colors[ImGuiCol_ChildWindowBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+       // style.Colors[ImGuiCol_PopupBg] = ImVec4(0.56f, 0.26f, 0.26f, 0.70f);
         ImGui::Begin("Options", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar);
         ImGui::SetWindowSize(windowSizeB);
 
