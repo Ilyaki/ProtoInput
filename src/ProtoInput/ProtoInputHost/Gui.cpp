@@ -35,9 +35,6 @@ std::vector<ProcInfo> processList{};
 
 Profile currentProfile{};
 
-RuntimeInjectionType selectedRuntimeInjectionType = RuntimeInjectionType::REMOTE_LOAD_LIBRARY_INJECTION;
-StartupInjectionType selectedStartupInjectionType = StartupInjectionType::EASYHOOK_CREATE_AND_INJECT;
-
 std::vector<ProtoInstanceHandle> trackedInstanceHandles{};
 
 static bool isInputCurrentlyLocked = false;
@@ -193,7 +190,7 @@ bool Launch()
         else
         {
             if (selectedStartupInjectionType == StartupInjectionType::EASYHOOK_CREATE_AND_INJECT)
-                instanceHandle = EasyHookInjectStartup(instance.filepath.c_str(), L"", 0, dllFolderPath.c_str(), &pid);
+                instanceHandle = EasyHookInjectStartup(instance.filepath.c_str(), startargs.c_str(), 0, dllFolderPath.c_str(), &pid);
             else
                 printf("Unknown startup injection type");
         }
@@ -230,6 +227,8 @@ bool Launch()
 
         if (instance.keyboardHandle != -1)
             AddSelectedKeyboardHandle(instanceHandle, instance.keyboardHandle);
+
+        if (hookEnabled(FindWindowHookID))           InstallHook(instanceHandle, FindWindowHookID);
 
         SetTranslateXinputtoMKB(instanceHandle, currentProfile.TranslateXinputtoMKB);
 
@@ -532,6 +531,11 @@ void InstancesWindow()
         if (ImGui::Button("Add executable"))
         {
             instances.push_back({ filepath.c_str(), filepath.filename().c_str() });
+        }
+
+        if (ImGui::InputText("Start Args", argsBuf.data(), argsBuf.size(), 0))
+        {
+            startargs = utf8_decode(argsBuf);
         }
 
         if (!selectedAnything) PopDisabled();

@@ -22,8 +22,11 @@ namespace ProtoHost
 		EASYHOOK_CREATE_AND_INJECT
 	};
 
-	extern RuntimeInjectionType selectedRuntimeInjectionType;
-	extern StartupInjectionType selectedStartupInjectionType;
+	inline RuntimeInjectionType selectedRuntimeInjectionType = RuntimeInjectionType::REMOTE_LOAD_LIBRARY_INJECTION;
+	inline StartupInjectionType selectedStartupInjectionType = StartupInjectionType::EASYHOOK_CREATE_AND_INJECT;
+
+	inline std::wstring startargs{};
+	inline std::string argsBuf(128, '\0');
 
 struct ProfileOption
 {
@@ -198,6 +201,7 @@ struct Profile //Profile::hooks::ProtoHookIDs::RenameHandlesHookID
 		{ "Game.ProtoInput.FocusHooks", true, "FocusHooks", ProtoHookIDs::FocusHooksHookID },
 		{ "Game.ProtoInput.RenameHandlesHook", true, "RenameHandles", ProtoHookIDs::RenameHandlesHookID },
 		{ "Game.ProtoInput.BlockRawInputHook", false, "BlockRawInput", ProtoHookIDs::BlockRawInputHookID },
+		{ "Game.ProtoInput.FindWindowHook", false, "FindWindow", ProtoHookIDs::FindWindowHookID },
 		{ "Game.ProtoInput.DinputOrderHook", false, "DinputOrder", ProtoHookIDs::DinputOrderHookID },
 		{ "Game.ProtoInput.XinputHook", false, "Xinput", ProtoHookIDs::XinputHookID },
 		{ "Game.ProtoInput.GetCursorInfoHook", false, "GetCursorInfo", ProtoHookIDs::GetCursorInfoHookID },

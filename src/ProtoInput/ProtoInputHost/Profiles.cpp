@@ -78,6 +78,30 @@ std::string SaveNucleusKey(int keyCode)
 	return result.str();
 }
 
+std::string wstr2s(const std::wstring& s)
+{
+	int len;
+	int slength = (int)s.length() + 1;
+	len = WideCharToMultiByte(CP_ACP, 0, s.c_str(), slength, 0, 0, 0, 0);
+	char* buf = new char[len];
+	WideCharToMultiByte(CP_ACP, 0, s.c_str(), slength, buf, len, 0, 0);
+	std::string r(buf);
+	delete[] buf;
+	return r;
+}
+
+std::wstring s2wstr(const std::string& s)
+{
+	int len;
+	int slength = (int)s.length() + 1;
+	len = MultiByteToWideChar(CP_ACP, 0, s.c_str(), slength, 0, 0);
+	wchar_t* buf = new wchar_t[len];
+	MultiByteToWideChar(CP_ACP, 0, s.c_str(), slength, buf, len);
+	std::wstring r(buf);
+	delete[] buf;
+	return r;
+}
+
 void Profile::SaveToFile(
 	const Profile& data,
 	const std::string& name,
@@ -89,7 +113,7 @@ void Profile::SaveToFile(
 	bool GamePlayFound = false;
 	bool Focusmessageloopfound = false;
 
-
+	std::string startargss = wstr2s(startargs.c_str());
 
 
 	if (NewHandler)
@@ -102,6 +126,7 @@ void Profile::SaveToFile(
 		}
 		file << "//ProtoInputHost profile\n";
 		file << "\n";
+		file << "Game.StartArguments = \"" << startargss.c_str() << "\";";
 		file << "\n";
 		file << "//Injection\n";
 		if (selectedRuntimeInjectionType == RuntimeInjectionType::REMOTE_LOAD_LIBRARY_INJECTION)
@@ -360,6 +385,19 @@ void Profile::SaveToFile(
 					line.substr(keyStart, keyEnd - keyStart + 1);
 
 				
+				if (line.find("Game.StartArguments") != std::string::npos)
+				{
+					const auto quotePos = line.find('"');
+					if (quotePos == std::string::npos)
+						continue;
+
+					const auto endQuotePos = line.find('"', quotePos + 1);
+					if (endQuotePos == std::string::npos)
+						continue;
+
+					line.replace(quotePos + 1, endQuotePos - quotePos - 1, startargss);
+				}
+
 				if (line.find("Game.ProtoInput.InjectRuntime_RemoteLoadMethod") != std::string::npos)
 				{
 					auto valueStart = line.find_first_not_of(" \t", equals + 1);
@@ -881,6 +919,7 @@ void Profile::ResetProfile(Profile& data)
 	data.focusLoopSendWM_SETFOCUS  = false; //default off
 	data.focusLoopSendWM_MOUSEACTIVATE=false;//default off
 	data.blockedMessages.clear();
+	argsBuf.clear();
 
 	
 }
@@ -899,21 +938,29 @@ void Profile::LoadFromFile(Profile& data, const std::string& name)
 	Profile::ResetProfile(data);
 
 	std::string line;//all lines saved here
-	while (std::getline(file, line))
-	{
+    while (std::getline(file, line))  
+    {  
+       if (line.find('=') != std::string::npos)  
+       {  
+            if (line.find("Game.StartArguments =") != std::string::npos)  
+            {  
+               const auto quotePos = line.find('"');  
+               if (quotePos == std::string::npos)  
+                   continue;  
 
-		//if (line.find("//") != std::string::npos) //0 is start of line?
-		//{
-		//	continue;
-		//}
+               const auto endQuotePos = line.find('"', quotePos + 1);  
+               if (endQuotePos == std::string::npos)  
+                   continue;  
 
-		if (line.find('=') != std::string::npos)
-		{
-			//injection
-		//	file << "Game.ProtoInput.InjectStartup = false;\n";
-		//	file << "Game.ProtoInput.InjectRuntime_RemoteLoadMethod = true;\n";
-		//	file << "Game.ProtoInput.InjectRuntime_EasyHookMethod = false;\n";
-		//	file << "Game.ProtoInput.InjectRuntime_EasyHookStealthMethod = false;\n";
+               std::string startaaaargs = line.substr(quotePos + 1, endQuotePos - quotePos - 1);  
+			   
+			   argsBuf = startaaaargs;
+			   argsBuf.resize(128);
+
+			   startargs = s2wstr(startaaaargs);
+			   
+            }  
+
 			if (line.find("Game.ProtoInput.InjectRuntime_RemoteLoadMethod = true") != std::string::npos)
 			{
 				selectedRuntimeInjectionType = RuntimeInjectionType::REMOTE_LOAD_LIBRARY_INJECTION;
@@ -1355,7 +1402,6 @@ void Profile::LoadFromFile(Profile& data, const std::string& name)
 			{
 				data.XinputtoMKBstart = ParseNucleusKey(line);
 			}
-
 
 		}
 			//hooks on lock
