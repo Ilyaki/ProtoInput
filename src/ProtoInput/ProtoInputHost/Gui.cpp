@@ -1459,17 +1459,17 @@ void OptionsMenu()
 
         ImGui::SameLine();
 
-        static bool needJsonExtensionWarning = false;
+        static bool needJsExtensionWarning = false;
 
         if (ImGui::Button("Save"))
         {
-            needJsonExtensionWarning = false;
+            needJsExtensionWarning = false;
 
             constexpr std::string_view suffix = ".js";
 
             if (!(saveFileName.size() >= suffix.size() && 0 == saveFileName.compare(saveFileName.size() - suffix.size(), suffix.size(), suffix)))
             {
-                needJsonExtensionWarning = true;
+                needJsExtensionWarning = true;
             }
             else if (Profile::DoesProfileFileAlreadyExist(saveFileName))
                 ImGui::OpenPopup("Overwrite existing");
@@ -1480,9 +1480,9 @@ void OptionsMenu()
             }
         }
 
-        if (needJsonExtensionWarning)
+        if (needJsExtensionWarning)
         {
-            ImGui::TextWrapped("Needs .json extension");
+            ImGui::TextWrapped("Needs .js extension");
         }
 
         // Always center this window when appearing

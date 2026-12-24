@@ -219,7 +219,7 @@ struct Profile //Profile::hooks::ProtoHookIDs::RenameHandlesHookID
 		{ "Game.ProtoInput.MouseWheelFilter", true, "MouseWheel", ProtoMessageFilterIDs::MouseWheelFilterID },
 		{ "Game.ProtoInput.MouseButtonFilter", true, "MouseButton", ProtoMessageFilterIDs::MouseButtonFilterID },
 		{ "Game.ProtoInput.KeyboardButtonFilter", true, "KeyboardButton", ProtoMessageFilterIDs::KeyboardButtonFilterID },
-		{ "Game.ProtoInput.PointerMessageTranslator", true, "PointerMessageTranslator", ProtoMessageFilterIDs::PointerMessageTranslatorID },
+		{ "Game.ProtoInput.PointerMessageTranslator", false, "PointerMessageTranslator", ProtoMessageFilterIDs::PointerMessageTranslatorID },
 	};
 
 
